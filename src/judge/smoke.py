@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from src.generate.replica import CU13_LIB, PP_SIZE, stop_server, wait_ready  # noqa: E402
+from src.generate.replica import CU13_LIB, PP_SIZE, local_cache_env, stop_server, wait_ready  # noqa: E402
 from src.judge.inputs import load_items  # noqa: E402
 from src.judge.prompts import build_prompt, load_prompts, parse_score, score_schema, split_record  # noqa: E402
 from src.train.data import load_records, ordered_pool  # noqa: E402
@@ -28,11 +28,11 @@ def server_command(model_dir, served_name, port, max_len):
             "--max-model-len", str(max_len), "--port", str(port)]
 
 
-def start_server(cmd, log_path, triton_cache=None):
+def start_server(cmd, log_path, local_cache=None):
     env = dict(os.environ)
     env["LD_LIBRARY_PATH"] = CU13_LIB + ":" + env.get("LD_LIBRARY_PATH", "")
-    if triton_cache:
-        env["TRITON_CACHE_DIR"] = triton_cache
+    if local_cache:
+        env.update(local_cache_env(local_cache))
     return subprocess.Popen(cmd, stdout=open(log_path, "w"), stderr=subprocess.STDOUT, env=env)
 
 

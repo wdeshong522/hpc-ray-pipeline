@@ -13,6 +13,7 @@ Everything below is read at run time. Nothing needs to be set for a default Slur
 | `RAY_TMPDIR` | `${TMPDIR:-/tmp}/ray_<jobid>` | Ray `--temp-dir`: sockets, logs, object spilling. Keep it short and node-local |
 | `XDG_CACHE_HOME` | `${TMPDIR:-/tmp}/cache_<jobid>` | Cache root (the image's root filesystem is read-only) |
 | `HF_HOME` | existing value, else `${XDG_CACHE_HOME:-$HOME/.cache}/huggingface` (resolved before `XDG_CACHE_HOME` is redirected) | Hugging Face cache and login token; keeps the gated base model and token found |
+| `HF_TOKEN` | not set; or the token saved under `$HF_HOME` | Hugging Face access token for the gated Llama model (see README, "Model access"). Never baked into the image |
 | `TRITON_CACHE_DIR` | `$XDG_CACHE_HOME/triton` | Triton compile cache |
 | `RAY` | `/opt/venvs/train/bin/ray` | Ray executable |
 

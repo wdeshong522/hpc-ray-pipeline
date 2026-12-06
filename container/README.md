@@ -43,6 +43,25 @@ srun $A apptainer exec --nv hpc.sif /opt/venvs/train/bin/python /opt/verify_env.
 srun $A apptainer exec --nv hpc.sif /opt/venvs/serve/bin/python /opt/verify_env.py serve --gpu
 ```
 
+## Model access (Hugging Face)
+
+The image does not contain the base model or any credentials. The LoRA step downloads `meta-llama/Llama-3.1-8B-Instruct`, a gated model, so you need an approved Hugging Face account and an access token.
+
+1. **Get access to the model.** Create or sign in to a free account at huggingface.co, open https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct, and accept Meta's license form. Approval can take from a few minutes to a few hours. The page shows "You have been granted access" once it is approved.
+2. **Create a token.** Go to https://huggingface.co/settings/tokens, choose "Create new token", and give it the "Read" type. If you use a fine-grained token, tick "Read access to contents of all public gated repos you can access". Copy the token, which starts with `hf_`, because it is shown once.
+3. **Log in on the cluster.** The token is stored in your home directory and is picked up by every job:
+   ```
+   apptainer exec ~/sif/hpc.sif /opt/venvs/train/bin/python -c "from huggingface_hub import login; login(input('token: '))"
+   ```
+   Alternatively, `export HF_TOKEN=hf_...` in your shell before running `slurm/submit_lora.sh`. Jobs inherit it. Do not write the token into a script, the image, or the repository.
+4. **Download the model once, on a login node.** This avoids eight workers downloading the same 16 GB at the same time:
+   ```
+   apptainer exec ~/sif/hpc.sif /opt/venvs/train/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('meta-llama/Llama-3.1-8B-Instruct')"
+   ```
+   The files go to `$HF_HOME`, which defaults to `~/.cache/huggingface` (about 16 GB). To keep them elsewhere, `export HF_HOME=/path/with/space` before steps 3 and 4 and before submitting jobs.
+
+If a job fails with `401 ... gated repo`, the token is missing or the access request has not been approved yet. `ray_node.sh` keeps `HF_HOME` pointing at your existing cache, so a token saved by step 3 is found by the Ray workers.
+
 ## Validation
 
 | Check | How |

@@ -12,6 +12,7 @@ Everything below is read at run time. Nothing needs to be set for a default Slur
 | `RAY_MEMORY_BYTES` | `SLURM_MEM_PER_NODE` (MB) if above 0, else Ray auto-detects | Memory declared to Ray (`--memory`) |
 | `RAY_TMPDIR` | `${TMPDIR:-/tmp}/ray_<jobid>` | Ray `--temp-dir`: sockets, logs, object spilling. Keep it short and node-local |
 | `XDG_CACHE_HOME` | `${TMPDIR:-/tmp}/cache_<jobid>` | Cache root (the image's root filesystem is read-only) |
+| `HF_HOME` | existing value, else `${XDG_CACHE_HOME:-$HOME/.cache}/huggingface` (resolved before `XDG_CACHE_HOME` is redirected) | Hugging Face cache and login token; keeps the gated base model and token found |
 | `TRITON_CACHE_DIR` | `$XDG_CACHE_HOME/triton` | Triton compile cache |
 | `RAY` | `/opt/venvs/train/bin/ray` | Ray executable |
 

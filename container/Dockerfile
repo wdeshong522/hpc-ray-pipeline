@@ -5,10 +5,13 @@
 # e.g. /opt/venvs/train/bin/python, so there is never doubt about which
 # environment is running.
 #
-# Build from the repo root:
-#   docker build -f container/Dockerfile -t <registry>/hpc-ray-pipeline:0.1 .
+# Build from the repo root (see README.md):
+#   docker build -f container/Dockerfile --target release -t <registry>/hpc-ray-pipeline:<version> \
+#       --build-arg VERSION=<version> --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
+#       --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) .
+# Targets: dev (code bind-mounted at run time) and release (code baked in, the default).
 
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS dev
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PIP_NO_CACHE_DIR=1 \
@@ -67,10 +70,56 @@ RUN /opt/venvs/serve/bin/python /opt/verify_env.py serve
 
 RUN rm -rf /tmp/build
 
-LABEL org.opencontainers.image.title="hpc-ray-pipeline" \
-      org.opencontainers.image.description="LoRA (Ray Train) + vLLM generation + two-judge panel, V100/Wahab"
+COPY container/bin /opt/hpc/bin
+COPY container/validate_ray.py container/test_readonly.sh /opt/hpc/
+COPY container/ENVIRONMENT.md /usr/share/doc/hpc-ray-pipeline/ENVIRONMENT.md
+COPY experiments/nccl_check.py /opt/hpc/nccl_check.py
+RUN sed -i 's/\r$//' /opt/hpc/bin/* /opt/hpc/*.sh /opt/hpc/*.py && chmod +x /opt/hpc/bin/* /opt/hpc/*.sh
 
-# Project code is NOT baked in during development: it is bind-mounted at run
-# time (apptainer exec --bind <repo>:/workspace ...). A release image that
-# copies the code in is built once at the end (see DECISIONS.md D14).
+RUN D=/usr/share/doc/hpc-ray-pipeline \
+ && /opt/venvs/train/bin/pip freeze > $D/packages-train.txt \
+ && /opt/venvs/serve/bin/pip freeze > $D/packages-serve.txt \
+ && dpkg-query -W -f='${binary:Package} ${Version}\n' > $D/packages-apt.txt \
+ && python -m venv /tmp/lic && /tmp/lic/bin/pip install pip-licenses \
+ && (/tmp/lic/bin/pip-licenses --python /opt/venvs/train/bin/python --format=csv --with-urls --output-file=$D/licenses-train.csv \
+     && /tmp/lic/bin/pip-licenses --python /opt/venvs/serve/bin/python --format=csv --with-urls --output-file=$D/licenses-serve.csv \
+     || echo "license listing failed" > $D/licenses-FAILED.txt) \
+ && rm -rf /tmp/lic
+
+RUN useradd --uid 1000 --create-home --shell /bin/bash hpc
+
+ARG VERSION=dev
+ARG GIT_COMMIT=unknown
+ARG BUILD_DATE=unknown
+ARG LICENSE_ID=NOASSERTION
+
+LABEL org.opencontainers.image.title="hpc-ray-pipeline" \
+      org.opencontainers.image.description="LoRA (Ray Train) + vLLM generation + two-judge panel, V100/Wahab" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.licenses="${LICENSE_ID}" \
+      org.opencontainers.image.base.name="python:3.12-slim-bookworm" \
+      ai.hpc.arch="amd64 (x86-64), built from pip wheels, no -march=native" \
+      ai.hpc.python.version="3.12" \
+      ai.hpc.ray.version="2.58.0" \
+      ai.hpc.cuda.train="12.4 (torch 2.4.1+cu124, NCCL 2.20.5)" \
+      ai.hpc.cuda.serve="12.6 (torch 2.13.0+cu126, vLLM 0.30.0)" \
+      ai.hpc.cuda.min-driver="525.60.13 (CUDA 12.x minor-version compatibility); driver comes from the host via --nv" \
+      ai.hpc.mpi="none (Ray; no MPI in the image)"
+
+ENV PATH=/opt/hpc/bin:$PATH \
+    HOME=/home/hpc
+
 WORKDIR /workspace
+USER hpc
+
+FROM dev AS release
+USER root
+COPY src /workspace/src
+COPY configs /workspace/configs
+COPY slurm /workspace/slurm
+COPY experiments /workspace/experiments
+COPY container /workspace/container
+COPY README.md DECISIONS.md PROPOSAL.md /workspace/
+USER hpc

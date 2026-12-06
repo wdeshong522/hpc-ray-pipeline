@@ -15,7 +15,6 @@ cd "$SLURM_SUBMIT_DIR"
 
 SIF=${SIF:-$HOME/sif/hpc.sif}
 TRAIN_PY=/opt/venvs/train/bin/python
-RAY=/opt/venvs/train/bin/ray
 SERVE_PY=/opt/venvs/serve/bin/python
 CPUS=16
 GPUS=$((4 * K))
@@ -47,15 +46,15 @@ RPORT=$((20000 + SLURM_JOB_ID % 20000))
 DASH=$((40000 + SLURM_JOB_ID % 20000))
 MINW=$((10000 + (SLURM_JOB_ID % 100) * 100))
 MAXW=$((MINW + 99))
+export RAY_HEAD_IP=$HEAD_IP RAY_PORT=$RPORT RAY_DASHBOARD_PORT=$DASH
+export RAY_MIN_WORKER_PORT=$MINW RAY_MAX_WORKER_PORT=$MAXW NUM_GPUS=4
+NODE=container/bin/ray_node.sh
 srun --overlap -N1 -n1 -w "$HEAD" --gres=gpu:4 --cpus-per-task=32 \
-    apptainer exec --nv "$SIF" $RAY start --head --node-ip-address="$HEAD_IP" --port=$RPORT \
-    --num-cpus=32 --num-gpus=4 --dashboard-port=$DASH \
-    --min-worker-port=$MINW --max-worker-port=$MAXW --disable-usage-stats --block &
+    apptainer exec --nv "$SIF" $NODE head &
 RAY_PIDS+=($!)
 for node in "${NODES[@]:1}"; do
     srun --overlap -N1 -n1 -w "$node" --gres=gpu:4 --cpus-per-task=32 \
-        apptainer exec --nv "$SIF" $RAY start --address="$HEAD_IP:$RPORT" \
-        --num-cpus=32 --num-gpus=4 --min-worker-port=$MINW --max-worker-port=$MAXW --block &
+        apptainer exec --nv "$SIF" $NODE worker &
     RAY_PIDS+=($!)
 done
 srun --overlap -N1 -n1 -w "$HEAD" --gres=none --cpus-per-task=2 apptainer exec "$SIF" \

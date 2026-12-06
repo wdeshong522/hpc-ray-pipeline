@@ -12,7 +12,6 @@ set -uo pipefail
 export RUN_T0=$(date +%s.%N)
 
 SIF=${SIF:-$HOME/sif/hpc.sif}
-RAY=/opt/venvs/train/bin/ray
 PY=/opt/venvs/train/bin/python
 CTR="apptainer exec --nv $SIF"
 
@@ -27,19 +26,16 @@ MINW=$((10000 + (SLURM_JOB_ID % 100) * 100))
 MAXW=$((MINW + 99))
 GPN=$(( GPUS < 4 ? GPUS : 4 ))
 
+export RAY_HEAD_IP=$HEAD_IP RAY_PORT=$PORT RAY_DASHBOARD_PORT=$DASH
+export RAY_MIN_WORKER_PORT=$MINW RAY_MAX_WORKER_PORT=$MAXW NUM_GPUS=$GPN
+NODE=container/bin/ray_node.sh
+
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
-srun --overlap -N1 -n1 -w "$HEAD" --gres=gpu:$GPN $CTR $RAY start --head \
-    --node-ip-address="$HEAD_IP" --port=$PORT \
-    --num-cpus="$SLURM_CPUS_PER_TASK" --num-gpus=$GPN \
-    --dashboard-port=$DASH --min-worker-port=$MINW --max-worker-port=$MAXW \
-    --disable-usage-stats --block &
+srun --overlap -N1 -n1 -w "$HEAD" --gres=gpu:$GPN $CTR $NODE head &
 
 for node in "${NODES[@]:1}"; do
-  srun --overlap -N1 -n1 -w "$node" --gres=gpu:$GPN $CTR $RAY start \
-      --address="$HEAD_IP:$PORT" \
-      --num-cpus="$SLURM_CPUS_PER_TASK" --num-gpus=$GPN \
-      --min-worker-port=$MINW --max-worker-port=$MAXW --block &
+  srun --overlap -N1 -n1 -w "$node" --gres=gpu:$GPN $CTR $NODE worker &
 done
 
 srun --overlap -N1 -n1 -w "$HEAD" --gres=none apptainer exec "$SIF" \

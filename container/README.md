@@ -1,6 +1,6 @@
 # Container
 
-One image, two virtualenvs (see `Dockerfile` header). Status: updated for the container guidelines (Dec 2026); the new build steps below are untested until the first rebuild.
+One image, two virtualenvs (see `Dockerfile` header). **To run and check the container step by step, see `RUN_GUIDE.md`.** Status: updated for the container guidelines and validated on Wahab on 2026-12-06 (checks in `RUN_GUIDE.md`).
 
 ## Files
 
